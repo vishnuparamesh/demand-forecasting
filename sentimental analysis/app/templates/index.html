@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sentimental Analysis and Customer Reviews</title>
+  <meta name="description"
+    content="Sentimental analysis and customer reviews powered by machine learning. Real-time sentiment and toxicity predictions with confidence scores." />
+  <link rel="stylesheet" href="/static/style.css" />
+  <link rel="icon"
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2306b6d4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polygon points='13 2 3 14 12 14 11 22 21 10 12 10 13 2'></polygon></svg>" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+
+<body>
+  <!-- Background Effects -->
+  <div class="bg-pattern"></div>
+  <div class="grid-overlay"></div>
+
+  <div class="app-container">
+    <!-- ── Header ──────────────────────────────────────────────── -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-icon"><i data-lucide="zap"></i></div>
+        <div class="brand-text">
+          <h1>Sentimental Analysis</h1>
+        </div>
+      </div>
+
+      <button class="theme-toggle" id="themeToggle" aria-label="Toggle dark/light mode" title="Toggle theme">
+        <div class="theme-toggle-track">
+          <div class="theme-toggle-thumb" id="themeIconContainer">
+            <!-- Icon injected by JS -->
+          </div>
+        </div>
+      </button>
+    </header>
+
+    <!-- ── Tab Navigation ──────────────────────────────────────── -->
+    <nav class="tab-nav" role="tablist">
+      <button class="tab-btn active" role="tab" aria-selected="true" data-tab="sentiment" id="tab-sentiment">
+        <i data-lucide="message-square"></i> Sentiment Analysis
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="toxic" id="tab-toxic">
+        <i data-lucide="shield-alert"></i> Toxicity Detection
+      </button>
+    </nav>
+
+    <!-- ── Sentiment Panel ─────────────────────────────────────── -->
+    <section class="tab-panel active" id="panel-sentiment" role="tabpanel" aria-labelledby="tab-sentiment">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon sentiment"><i data-lucide="smile"></i></div>
+          <div>
+            <div class="card-title">Sentiment Analysis</div>
+          </div>
+        </div>
+
+        <div class="input-group">
+          <label class="input-label" for="sentimentInput">Enter text</label>
+          <textarea class="text-input" id="sentimentInput"
+            placeholder="Paste a customer review, product feedback, or any text here…"></textarea>
+        </div>
+
+        <button class="btn-primary" id="sentimentBtn" onclick="analyzeSentiment()">
+          <span class="spinner"></span>
+          <span class="btn-text">Analyze Sentiment</span>
+        </button>
+
+        <div class="result-container" id="sentimentResult">
+          <div class="sentiment-result" id="sentimentResultInner"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Toxicity Panel ──────────────────────────────────────── -->
+    <section class="tab-panel" id="panel-toxic" role="tabpanel" aria-labelledby="tab-toxic">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon toxic"><i data-lucide="shield-alert"></i></div>
+          <div>
+            <div class="card-title">Toxicity Detection</div>
+          </div>
+        </div>
+
+        <div class="input-group">
+          <label class="input-label" for="toxicInput">Enter text</label>
+          <textarea class="text-input" id="toxicInput"
+            placeholder="Type or paste a comment to check for toxicity…"></textarea>
+        </div>
+
+        <button class="btn-primary" id="toxicBtn" onclick="analyzeToxic()">
+          <span class="spinner"></span>
+          <span class="btn-text">Detect Toxicity</span>
+        </button>
+
+        <div class="result-container" id="toxicResult">
+          <div class="toxic-result" id="toxicResultInner"></div>
+        </div>
+      </div>
+    </section>
+
+
+    <footer class="app-footer">
+      <p>
+        Sentimental Analysis &amp; Customer Reviews &middot; Built with scikit-learn &amp; Flask
+      </p>
+    </footer>
+  </div>
+
+  <script>
+    /* ══════════════════════════════════════════════════════════════════════
+       THEME TOGGLE
+       ══════════════════════════════════════════════════════════════════════ */
+    const root = document.documentElement;
+    const themeToggle = document.getElementById('themeToggle');
+    const themeContainer = document.getElementById('themeIconContainer');
+
+    const updateThemeIcon = (theme) => {
+      themeContainer.innerHTML = `<i data-lucide="${theme === 'dark' ? 'moon' : 'sun'}"></i>`;
+      lucide.createIcons();
+    };
+
+    // Load saved theme or default to dark
+    const savedTheme = localStorage.getItem('theme') || 'dark';
+    root.setAttribute('data-theme', savedTheme);
+    updateThemeIcon(savedTheme);
+
+    themeToggle.addEventListener('click', () => {
+      const current = root.getAttribute('data-theme');
+      const next = current === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      localStorage.setItem('theme', next);
+      updateThemeIcon(next);
+    });
+
+    /* ══════════════════════════════════════════════════════════════════════
+       TAB SWITCHING
+       ══════════════════════════════════════════════════════════════════════ */
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        // Update buttons
+        document.querySelectorAll('.tab-btn').forEach((b) => {
+          b.classList.remove('active');
+          b.setAttribute('aria-selected', 'false');
+        });
+        btn.classList.add('active');
+        btn.setAttribute('aria-selected', 'true');
+
+        // Update panels
+        document.querySelectorAll('.tab-panel').forEach((p) => {
+          p.classList.remove('active');
+        });
+        const panelId = 'panel-' + btn.dataset.tab;
+        document.getElementById(panelId).classList.add('active');
+      });
+    });
+
+    /* ══════════════════════════════════════════════════════════════════════
+       SENTIMENT ANALYSIS
+       ══════════════════════════════════════════════════════════════════════ */
+    async function analyzeSentiment() {
+      const text = document.getElementById('sentimentInput').value.trim();
+      if (!text) return;
+
+      const btn = document.getElementById('sentimentBtn');
+      btn.classList.add('loading');
+      btn.disabled = true;
+
+      try {
+        const res = await fetch('/api/sentiment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text }),
+        });
+        const data = await res.json();
+
+        if (data.error) {
+          alert(data.error);
+          return;
+        }
+
+        const container = document.getElementById('sentimentResult');
+        const inner = document.getElementById('sentimentResultInner');
+
+        const icon = data.prediction === 'positive' ? 'smile' : (data.prediction === 'negative' ? 'frown' : 'meh');
+        const langBadge = data.language ? `<div class="lang-badge"><i data-lucide="globe"></i> Detected Language: <strong>${data.language}</strong></div>` : '';
+
+        // Build probability bars
+        let probBarsHTML = '<div class="probability-bars">';
+        for (const [label, value] of Object.entries(data.probabilities)) {
+          probBarsHTML += `
+              <div class="prob-item">
+                <div class="prob-label">${label}</div>
+                <div class="prob-bar-track">
+                  <div class="prob-bar-fill ${label}" style="width: ${value}%"></div>
+                </div>
+                <div class="prob-value">${value}%</div>
+              </div>`;
+        }
+        probBarsHTML += '</div>';
+
+        inner.innerHTML = `
+            <div class="sentiment-badge ${data.prediction}">
+              <i data-lucide="${icon}"></i> <span>${data.prediction}</span>
+            </div>
+            <div class="confidence-value">${data.confidence}%</div>
+            <div class="confidence-label">Confidence Score</div>
+            ${langBadge}
+            ${probBarsHTML}
+          `;
+
+        container.classList.add('visible');
+        lucide.createIcons();
+      } catch (err) {
+        console.error(err);
+        alert('Failed to reach the server. Is the Flask backend running?');
+      } finally {
+        btn.classList.remove('loading');
+        btn.disabled = false;
+      }
+    }
+
+    /* ══════════════════════════════════════════════════════════════════════
+       TOXICITY DETECTION
+       ══════════════════════════════════════════════════════════════════════ */
+    const TOXIC_LABELS_DISPLAY = {
+      toxic: 'Toxic',
+      severe_toxic: 'Severe Toxic',
+      obscene: 'Obscene',
+      threat: 'Threat',
+      insult: 'Insult',
+      identity_hate: 'Identity Hate',
+    };
+
+    async function analyzeToxic() {
+      const text = document.getElementById('toxicInput').value.trim();
+      if (!text) return;
+
+      const btn = document.getElementById('toxicBtn');
+      btn.classList.add('loading');
+      btn.disabled = true;
+
+      try {
+        const res = await fetch('/api/toxic', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text }),
+        });
+        const data = await res.json();
+
+        if (data.error) {
+          alert(data.error);
+          return;
+        }
+
+        const container = document.getElementById('toxicResult');
+        const inner = document.getElementById('toxicResultInner');
+
+        const statusClass = data.is_clean ? 'clean' : 'flagged';
+        const statusIcon = data.is_clean ? 'check-circle' : 'alert-triangle';
+        const statusText = data.is_clean
+          ? 'Text appears clean — no toxicity detected'
+          : `Flagged: ${data.flagged.map((f) => TOXIC_LABELS_DISPLAY[f]).join(', ')}`;
+
+        const langBadge = data.language ? `<div class="lang-badge" style="margin-bottom: 1rem;"><i data-lucide="globe"></i> Detected Language: <strong>${data.language}</strong></div>` : '';
+
+        let gridHTML = '<div class="toxic-grid">';
+        for (const [label, info] of Object.entries(data.results)) {
+          const flaggedClass = info.flagged ? 'flagged' : '';
+          gridHTML += `
+              <div class="toxic-item ${flaggedClass}">
+                <span class="toxic-item-label">${TOXIC_LABELS_DISPLAY[label]}</span>
+                <span class="toxic-item-value">${info.confidence}%</span>
+              </div>`;
+        }
+        gridHTML += '</div>';
+
+        inner.innerHTML = `
+            <div class="toxic-status ${statusClass}">
+              <i data-lucide="${statusIcon}"></i> <span>${statusText}</span>
+            </div>
+            ${langBadge}
+            ${gridHTML}
+          `;
+
+        container.classList.add('visible');
+        lucide.createIcons();
+      } catch (err) {
+        console.error(err);
+        alert('Failed to reach the server. Is the Flask backend running?');
+      } finally {
+        btn.classList.remove('loading');
+        btn.disabled = false;
+      }
+    }
+
+    /* ══════════════════════════════════════════════════════════════════════
+       KEYBOARD SHORTCUTS & INITIALIZATION
+       ══════════════════════════════════════════════════════════════════════ */
+    document.addEventListener('keydown', (e) => {
+      // Ctrl+Enter to analyze the active tab
+      if (e.ctrlKey && e.key === 'Enter') {
+        const activeTab = document.querySelector('.tab-btn.active');
+        if (activeTab.dataset.tab === 'sentiment') {
+          analyzeSentiment();
+        } else {
+          analyzeToxic();
+        }
+      }
+    });
+
+    // Initialize all icons on initial page load
+    lucide.createIcons();
+  </script>
+</body>
+
+</html>

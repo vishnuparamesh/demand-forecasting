@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>FuelCast AI — India Fuel Price Forecasting</title>
+  <meta name="description" content="AI-powered fuel price forecasting for Indian cities using Prophet ML model. Get 30, 60, 90-day petrol and diesel price predictions."/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg-primary: #060b18;
+      --bg-secondary: #0d1526;
+      --bg-card: #111827;
+      --bg-card-hover: #162035;
+      --border: rgba(255,255,255,0.07);
+      --border-glow: rgba(99,179,237,0.3);
+      --accent-blue: #63b3ed;
+      --accent-cyan: #4fd1c5;
+      --accent-purple: #9f7aea;
+      --accent-orange: #f6ad55;
+      --accent-green: #68d391;
+      --accent-red: #fc8181;
+      --accent-petrol: #f6ad55;
+      --accent-diesel: #4fd1c5;
+      --text-primary: #f7fafc;
+      --text-secondary: #a0aec0;
+      --text-muted: #718096;
+      --glow-blue: 0 0 30px rgba(99,179,237,0.15);
+      --glow-orange: 0 0 30px rgba(246,173,85,0.15);
+      --radius: 16px;
+      --radius-sm: 10px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Background particles ── */
+    #bg-canvas {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      position: fixed; left: 0; top: 0; bottom: 0; width: 240px;
+      background: var(--bg-secondary);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column;
+      z-index: 100;
+      padding: 28px 0;
+    }
+
+    .sidebar-logo {
+      padding: 0 24px 28px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sidebar-logo .logo-mark {
+      display: flex; align-items: center; gap: 10px;
+    }
+    .logo-icon {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, #f6ad55, #ed8936);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px; flex-shrink: 0;
+      box-shadow: 0 0 20px rgba(246,173,85,0.4);
+    }
+    .logo-text { font-size: 18px; font-weight: 800; letter-spacing: -0.5px; }
+    .logo-text span { color: var(--accent-orange); }
+    .logo-sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; letter-spacing: 0.5px; }
+
+    .sidebar-nav { flex: 1; padding: 20px 12px; display: flex; flex-direction: column; gap: 4px; }
+    .nav-item {
+      display: flex; align-items: center; gap: 12px;
+      padding: 11px 14px; border-radius: 10px; cursor: pointer;
+      color: var(--text-secondary); font-size: 14px; font-weight: 500;
+      transition: all 0.2s ease; border: 1px solid transparent;
+      user-select: none;
+    }
+    .nav-item:hover { background: rgba(99,179,237,0.08); color: var(--text-primary); }
+    .nav-item.active {
+      background: linear-gradient(135deg, rgba(99,179,237,0.15), rgba(159,122,234,0.1));
+      color: var(--accent-blue); border-color: rgba(99,179,237,0.2);
+    }
+    .nav-item .nav-icon { font-size: 18px; width: 22px; text-align: center; }
+    .nav-badge {
+      margin-left: auto; background: var(--accent-blue);
+      color: var(--bg-primary); font-size: 10px; font-weight: 700;
+      padding: 2px 6px; border-radius: 20px;
+    }
+
+    .sidebar-footer {
+      padding: 16px 24px;
+      border-top: 1px solid var(--border);
+      font-size: 11px; color: var(--text-muted);
+    }
+    .status-dot {
+      display: inline-block; width: 6px; height: 6px;
+      border-radius: 50%; background: var(--accent-green);
+      margin-right: 6px; animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+    /* ── Main ── */
+    .main {
+      margin-left: 240px;
+      min-height: 100vh;
+      position: relative; z-index: 1;
+    }
+
+    /* ── Top bar ── */
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 20px 32px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(6,11,24,0.6);
+      backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 50;
+    }
+    .topbar-left h1 { font-size: 20px; font-weight: 700; }
+    .topbar-left p  { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
+    .topbar-right { display: flex; align-items: center; gap: 12px; }
+    .chip {
+      padding: 6px 14px; border-radius: 20px;
+      background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+      font-size: 12px; color: var(--text-secondary); font-weight: 500;
+    }
+    .chip.online { color: var(--accent-green); border-color: rgba(104,211,145,0.3); }
+
+    /* ── Pages ── */
+    .page { display: none; padding: 32px; }
+    .page.active { display: block; }
+
+    /* ── Section titles ── */
+    .section-header {
+      display: flex; align-items: center; gap: 10px; margin-bottom: 24px;
+    }
+    .section-header h2 { font-size: 22px; font-weight: 700; }
+    .section-header .accent-line {
+      flex: 1; height: 1px;
+      background: linear-gradient(to right, var(--border), transparent);
+    }
+
+    /* ── KPI Grid ── */
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 20px; margin-bottom: 32px;
+    }
+    .kpi-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 22px;
+      position: relative; overflow: hidden;
+      transition: all 0.3s ease; cursor: default;
+    }
+    .kpi-card::before {
+      content: ''; position: absolute; inset: 0;
+      background: linear-gradient(135deg, transparent 60%, rgba(255,255,255,0.02));
+      pointer-events: none;
+    }
+    .kpi-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--border-glow);
+      box-shadow: var(--glow-blue);
+    }
+    .kpi-icon {
+      font-size: 22px; margin-bottom: 12px;
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 44px; height: 44px; border-radius: 12px;
+      background: rgba(255,255,255,0.05);
+    }
+    .kpi-label { font-size: 12px; color: var(--text-muted); font-weight: 500; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 6px; }
+    .kpi-value { font-size: 28px; font-weight: 800; letter-spacing: -1px; }
+    .kpi-sub   { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+    .kpi-trend { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; margin-top: 8px; }
+    .kpi-trend.up   { color: var(--accent-green); }
+    .kpi-trend.down { color: var(--accent-red); }
+
+    /* colour accents per card */
+    .kpi-card.blue  .kpi-value { color: var(--accent-blue); }
+    .kpi-card.green .kpi-value { color: var(--accent-green); }
+    .kpi-card.red   .kpi-value { color: var(--accent-red); }
+    .kpi-card.orange .kpi-value { color: var(--accent-orange); }
+    .kpi-card.purple .kpi-value { color: var(--accent-purple); }
+    .kpi-card.cyan   .kpi-value { color: var(--accent-cyan); }
+
+    .kpi-card.blue  { border-color: rgba(99,179,237,0.15); }
+    .kpi-card.green { border-color: rgba(104,211,145,0.15); }
+    .kpi-card.red   { border-color: rgba(252,129,129,0.15); }
+    .kpi-card.orange{ border-color: rgba(246,173,85,0.15); }
+    .kpi-card.purple{ border-color: rgba(159,122,234,0.15); }
+    .kpi-card.cyan  { border-color: rgba(79,209,197,0.15); }
+
+    /* ── Chart grid ── */
+    .chart-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 32px;
+    }
+    .chart-grid.single { grid-template-columns: 1fr; }
+    .chart-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 24px;
+    }
+    .chart-card .chart-title {
+      font-size: 14px; font-weight: 600; margin-bottom: 4px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .chart-card .chart-sub {
+      font-size: 12px; color: var(--text-muted); margin-bottom: 18px;
+    }
+    .chart-wrap { position: relative; height: 240px; }
+
+    /* ── Fuel toggle ── */
+    .fuel-toggle {
+      display: inline-flex; background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border); border-radius: 10px; padding: 4px;
+      margin-bottom: 20px; gap: 4px;
+    }
+    .fuel-btn {
+      padding: 8px 18px; border-radius: 7px; cursor: pointer;
+      font-size: 13px; font-weight: 600; transition: all 0.2s;
+      color: var(--text-muted); user-select: none;
+    }
+    .fuel-btn.active {
+      background: linear-gradient(135deg, #f6ad55, #ed8936);
+      color: #fff; box-shadow: 0 0 16px rgba(246,173,85,0.3);
+    }
+    .fuel-btn.active.diesel {
+      background: linear-gradient(135deg, #4fd1c5, #38b2ac);
+      box-shadow: 0 0 16px rgba(79,209,197,0.3);
+    }
+
+    /* ── Forecast Form ── */
+    .forecast-form {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 28px; margin-bottom: 28px;
+    }
+    .form-grid {
+      display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 16px; align-items: end;
+    }
+    .form-group { display: flex; flex-direction: column; gap: 8px; }
+    .form-label { font-size: 12px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.8px; }
+    .form-select, .form-input {
+      padding: 11px 14px; border-radius: 10px;
+      background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+      color: var(--text-primary); font-size: 14px; font-family: inherit;
+      outline: none; transition: all 0.2s; cursor: pointer; width: 100%;
+      appearance: none;
+    }
+    .form-select:hover, .form-input:hover { border-color: rgba(99,179,237,0.3); }
+    .form-select:focus, .form-input:focus {
+      border-color: var(--accent-blue);
+      box-shadow: 0 0 0 3px rgba(99,179,237,0.1);
+    }
+
+    .period-pills { display: flex; gap: 8px; }
+    .period-pill {
+      flex: 1; padding: 11px 8px; border-radius: 10px; cursor: pointer;
+      text-align: center; font-size: 13px; font-weight: 600;
+      background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+      color: var(--text-secondary); transition: all 0.2s; user-select: none;
+    }
+    .period-pill.active {
+      background: linear-gradient(135deg, rgba(99,179,237,0.2), rgba(159,122,234,0.15));
+      border-color: var(--accent-blue); color: var(--accent-blue);
+    }
+
+    .btn-predict {
+      padding: 12px 28px; border-radius: 10px; border: none; cursor: pointer;
+      background: linear-gradient(135deg, #f6ad55, #ed8936);
+      color: #fff; font-size: 14px; font-weight: 700; font-family: inherit;
+      transition: all 0.2s; letter-spacing: 0.3px;
+      display: flex; align-items: center; gap: 8px; white-space: nowrap;
+    }
+    .btn-predict:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(246,173,85,0.35);
+    }
+    .btn-predict:active { transform: translateY(0); }
+    .btn-predict.loading { opacity: 0.7; cursor: not-allowed; pointer-events: none; }
+
+    /* ── Result Cards ── */
+    .result-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 24px;
+    }
+    .result-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px;
+      text-align: center; transition: all 0.3s;
+    }
+    .result-card .rc-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+    .result-card .rc-value { font-size: 32px; font-weight: 800; letter-spacing: -1.5px; }
+    .result-card .rc-sub   { font-size: 12px; color: var(--text-secondary); margin-top: 6px; }
+    .result-card.primary { border-color: rgba(246,173,85,0.3); }
+    .result-card.primary .rc-value { color: var(--accent-orange); }
+    .result-card.secondary .rc-value { color: var(--accent-cyan); }
+    .result-card.muted     .rc-value { color: var(--accent-purple); }
+
+    /* ── Forecast chart area ── */
+    .forecast-chart-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 24px; margin-bottom: 24px;
+    }
+    .fc-header {
+      display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px;
+    }
+    .fc-title { font-size: 15px; font-weight: 700; }
+    .fc-sub   { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
+    .btn-download {
+      padding: 8px 18px; border-radius: 8px; border: 1px solid var(--border);
+      background: rgba(255,255,255,0.05); color: var(--text-secondary);
+      font-size: 12px; font-weight: 600; font-family: inherit;
+      cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 6px;
+    }
+    .btn-download:hover {
+      background: rgba(104,211,145,0.1); border-color: rgba(104,211,145,0.3);
+      color: var(--accent-green);
+    }
+
+    /* ── Table ── */
+    .table-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); overflow: hidden;
+    }
+    .table-header-row {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .table-title { font-size: 14px; font-weight: 700; }
+    .table-wrap { overflow-x: auto; max-height: 400px; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead { position: sticky; top: 0; }
+    th {
+      padding: 12px 16px; text-align: left;
+      background: rgba(255,255,255,0.03);
+      color: var(--text-muted); font-weight: 600;
+      font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px;
+      border-bottom: 1px solid var(--border);
+    }
+    td { padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,0.03); }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,0.025); }
+    .price-cell { font-family: 'JetBrains Mono', monospace; font-weight: 500; }
+    .price-cell.up    { color: var(--accent-orange); }
+    .price-cell.down  { color: var(--accent-cyan); }
+    .badge {
+      display: inline-flex; align-items: center; padding: 3px 10px;
+      border-radius: 20px; font-size: 11px; font-weight: 600;
+    }
+    .badge.petrol { background: rgba(246,173,85,0.15); color: var(--accent-orange); }
+    .badge.diesel { background: rgba(79,209,197,0.15); color: var(--accent-cyan); }
+
+    /* ── City overview table ── */
+    .overview-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px; margin-top: 24px;
+    }
+    .city-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px;
+      transition: all 0.3s; cursor: default;
+    }
+    .city-card:hover {
+      transform: translateY(-3px); border-color: rgba(99,179,237,0.2);
+      box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+    }
+    .city-card-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }
+    .city-name { font-size: 16px; font-weight: 700; }
+    .city-price { font-size: 22px; font-weight: 800; color: var(--accent-orange); letter-spacing: -1px; font-family: 'JetBrains Mono', monospace; }
+    .city-range { font-size: 12px; color: var(--text-muted); }
+    .range-bar-wrap { margin-top: 12px; }
+    .range-bar-track {
+      height: 6px; border-radius: 3px;
+      background: rgba(255,255,255,0.06); position: relative; overflow: visible;
+    }
+    .range-bar-fill {
+      height: 100%; border-radius: 3px;
+      background: linear-gradient(to right, var(--accent-cyan), var(--accent-orange));
+      transition: width 0.6s ease;
+    }
+
+    /* ── Loading / Empty ── */
+    .loading-state {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 60px; color: var(--text-muted); gap: 16px;
+    }
+    .spinner {
+      width: 36px; height: 36px; border-radius: 50%;
+      border: 3px solid rgba(255,255,255,0.1);
+      border-top-color: var(--accent-blue);
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .empty-state {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 60px; color: var(--text-muted); gap: 12px; text-align: center;
+    }
+    .empty-icon { font-size: 40px; }
+
+    /* ── Scrollbar ── */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+
+    /* ── Toast ── */
+    #toast {
+      position: fixed; bottom: 28px; right: 28px; z-index: 9999;
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px 20px;
+      font-size: 13px; color: var(--text-primary); font-weight: 500;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+      opacity: 0; transform: translateY(12px);
+      transition: all 0.3s ease; pointer-events: none; max-width: 320px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    #toast.show { opacity: 1; transform: translateY(0); }
+    #toast.success { border-color: rgba(104,211,145,0.3); }
+    #toast.error   { border-color: rgba(252,129,129,0.3); }
+
+    /* ── Responsive ── */
+    @media(max-width: 1024px) {
+      .chart-grid { grid-template-columns: 1fr; }
+      .form-grid { grid-template-columns: 1fr 1fr; }
+    }
+    @media(max-width: 768px) {
+      .sidebar { display: none; }
+      .main { margin-left: 0; }
+      .form-grid { grid-template-columns: 1fr; }
+      .result-grid { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="bg-canvas"></canvas>
+
+<!-- ── Sidebar ── -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-mark">
+      <div class="logo-icon">⛽</div>
+      <div>
+        <div class="logo-text">Fuel<span>Cast</span></div>
+        <div class="logo-sub">AI Forecasting</div>
+      </div>
+    </div>
+  </div>
+
+  <nav class="sidebar-nav">
+    <div class="nav-item active" id="nav-dashboard" onclick="switchPage('dashboard')">
+      <span class="nav-icon">🏠</span> Dashboard
+    </div>
+    <div class="nav-item" id="nav-forecast" onclick="switchPage('forecast')">
+      <span class="nav-icon">📈</span> Forecast
+      <span class="nav-badge">AI</span>
+    </div>
+    <div class="nav-item" id="nav-cities" onclick="switchPage('cities')">
+      <span class="nav-icon">🗺️</span> City Overview
+    </div>
+  </nav>
+
+  <div class="sidebar-footer">
+    <span class="status-dot"></span>Model Online
+    <div style="margin-top:6px; font-family:'JetBrains Mono'; font-size:10px;">Prophet + RF</div>
+  </div>
+</aside>
+
+<!-- ── Main ── -->
+<main class="main">
+
+  <!-- Top bar -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <h1 id="page-title">Dashboard</h1>
+      <p id="page-sub">Real-time fuel price intelligence for India</p>
+    </div>
+    <div class="topbar-right">
+      <div class="chip online" id="last-updated-chip">Fetching data…</div>
+      <div class="chip">🇮🇳 India</div>
+    </div>
+  </header>
+
+  <!-- ═══════════════════ DASHBOARD ═══════════════════ -->
+  <div class="page active" id="page-dashboard">
+    <!-- KPI Cards -->
+    <div class="kpi-grid" id="kpi-grid">
+      <div class="loading-state" style="grid-column:1/-1">
+        <div class="spinner"></div>
+        <span>Loading dashboard…</span>
+      </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="chart-grid">
+      <div class="chart-card">
+        <div class="chart-title">📊 City-wise Latest Prices</div>
+        <div class="chart-sub">Petrol &amp; Diesel predicted prices across cities</div>
+        <div class="chart-wrap"><canvas id="cityBarChart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">📉 Historical Price Trend</div>
+        <div class="chart-sub" id="hist-chart-sub">Delhi · Petrol — last 12 months</div>
+        <div style="display:flex;gap:8px;margin-bottom:12px;">
+          <select id="hist-city" class="form-select" style="flex:1;" onchange="loadHistoryChart()"></select>
+          <select id="hist-fuel" class="form-select" style="flex:1;" onchange="loadHistoryChart()">
+            <option value="petrol">Petrol</option>
+            <option value="diesel">Diesel</option>
+          </select>
+        </div>
+        <div class="chart-wrap"><canvas id="histLineChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════ FORECAST ═══════════════════ -->
+  <div class="page" id="page-forecast">
+
+    <div class="forecast-form">
+      <div style="margin-bottom:18px;">
+        <div style="font-size:16px;font-weight:700;margin-bottom:4px;">Configure Forecast</div>
+        <div style="font-size:13px;color:var(--text-muted);">Select city, fuel type and forecast horizon to generate AI predictions</div>
+      </div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label">🏙️ City</label>
+          <select id="fc-city" class="form-select"></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">⛽ Fuel Type</label>
+          <select id="fc-fuel" class="form-select">
+            <option value="petrol">🟠 Petrol</option>
+            <option value="diesel">🔵 Diesel</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">📅 Forecast Period</label>
+          <div class="period-pills">
+            <div class="period-pill active" data-days="30" onclick="selectPeriod(this)">30 Days</div>
+            <div class="period-pill" data-days="60" onclick="selectPeriod(this)">60 Days</div>
+            <div class="period-pill" data-days="90" onclick="selectPeriod(this)">90 Days</div>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">&nbsp;</label>
+          <button class="btn-predict" id="predict-btn" onclick="runForecast()">
+            <span id="predict-icon">🔮</span> <span id="predict-text">Predict</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Results -->
+    <div id="forecast-results" style="display:none;">
+      <div class="result-grid">
+        <div class="result-card primary">
+          <div class="rc-label">📍 Predicted Avg. Price</div>
+          <div class="rc-value" id="res-avg">—</div>
+          <div class="rc-sub">₹ per litre</div>
+        </div>
+        <div class="result-card secondary">
+          <div class="rc-label">📊 Confidence Interval</div>
+          <div class="rc-value" id="res-ci">—</div>
+          <div class="rc-sub">Lower — Upper bound</div>
+        </div>
+        <div class="result-card muted">
+          <div class="rc-label">🎯 Peak / Trough</div>
+          <div class="rc-value" id="res-range">—</div>
+          <div class="rc-sub">Highest — Lowest</div>
+        </div>
+      </div>
+
+      <div class="forecast-chart-card">
+        <div class="fc-header">
+          <div>
+            <div class="fc-title" id="fc-chart-title">Forecast Chart</div>
+            <div class="fc-sub" id="fc-chart-sub"></div>
+          </div>
+          <button class="btn-download" id="btn-download" onclick="downloadCSV()">
+            ⬇️ Download CSV
+          </button>
+        </div>
+        <div class="chart-wrap" style="height:300px;"><canvas id="forecastChart"></canvas></div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-header-row">
+          <div class="table-title">📋 Forecast Table</div>
+          <div style="font-size:12px;color:var(--text-muted);" id="table-count"></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Date</th>
+                <th>Predicted Price (₹/L)</th>
+                <th>Lower Bound (₹/L)</th>
+                <th>Upper Bound (₹/L)</th>
+                <th>Trend</th>
+              </tr>
+            </thead>
+            <tbody id="forecast-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div id="forecast-empty" class="empty-state">
+      <div class="empty-icon">🔮</div>
+      <div style="font-size:16px;font-weight:600;color:var(--text-secondary);">Ready to Forecast</div>
+      <div style="font-size:13px;">Select your options above and click Predict to see AI-powered price forecasts.</div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════ CITIES ═══════════════════ -->
+  <div class="page" id="page-cities">
+    <div style="display:flex;align-items:center;gap:16px;margin-bottom:24px;flex-wrap:wrap;">
+      <div class="fuel-toggle">
+        <div class="fuel-btn active" onclick="setOverviewFuel('petrol',this)">⛽ Petrol</div>
+        <div class="fuel-btn diesel" onclick="setOverviewFuel('diesel',this)" style="color:var(--text-muted);">💧 Diesel</div>
+      </div>
+      <div class="period-pills" style="background:rgba(255,255,255,0.05);border:1px solid var(--border);border-radius:10px;padding:4px;gap:4px;">
+        <div class="period-pill active" data-days="30" onclick="setOverviewDays(30,this)">30d</div>
+        <div class="period-pill" data-days="60" onclick="setOverviewDays(60,this)">60d</div>
+        <div class="period-pill" data-days="90" onclick="setOverviewDays(90,this)">90d</div>
+      </div>
+      <div style="font-size:13px;color:var(--text-muted);margin-left:auto;" id="overview-meta"></div>
+    </div>
+
+    <div class="chart-grid single" style="margin-bottom:24px;">
+      <div class="chart-card">
+        <div class="chart-title">🏙️ City Comparison — Forecast Period Average</div>
+        <div class="chart-sub" id="overview-chart-sub">Avg. predicted petrol price across all cities</div>
+        <div class="chart-wrap" style="height:260px;"><canvas id="overviewChart"></canvas></div>
+      </div>
+    </div>
+
+    <div class="overview-grid" id="overview-grid">
+      <div class="loading-state" style="grid-column:1/-1">
+        <div class="spinner"></div>
+        <span>Loading cities…</span>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script>
+/* ──────────────────────────── Particle canvas ──────────────────────────── */
+(function(){
+  const c = document.getElementById('bg-canvas');
+  const ctx = c.getContext('2d');
+  let w, h, pts = [];
+  function resize(){ w = c.width = window.innerWidth; h = c.height = window.innerHeight; }
+  resize();
+  window.addEventListener('resize', resize);
+  for(let i=0;i<60;i++) pts.push({
+    x: Math.random()*1e4, y: Math.random()*1e4,
+    vx: (Math.random()-.5)*.3, vy: (Math.random()-.5)*.3,
+    r: Math.random()*1.5+.5, a: Math.random()*.4+.05
+  });
+  function frame(){
+    ctx.clearRect(0,0,w,h);
+    pts.forEach(p=>{
+      p.x+=p.vx; p.y+=p.vy;
+      if(p.x<0||p.x>w) p.vx*=-1;
+      if(p.y<0||p.y>h) p.vy*=-1;
+      ctx.beginPath();
+      ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+      ctx.fillStyle = `rgba(99,179,237,${p.a})`;
+      ctx.fill();
+    });
+    requestAnimationFrame(frame);
+  }
+  frame();
+})();
+
+/* ──────────────────────────── State ──────────────────────────── */
+let state = {
+  cities: [], fuels: [],
+  selectedPeriod: 30,
+  overviewFuel: 'petrol',
+  overviewDays: 30,
+  forecastData: null,
+  cityBarChart: null,
+  histLineChart: null,
+  forecastChart: null,
+  overviewChart: null,
+};
+
+/* ──────────────────────────── Helpers ──────────────────────────── */
+function fmt(v){ return v != null ? '₹'+v.toFixed(2) : '—'; }
+function fmtShort(v){ return v != null ? v.toFixed(2) : '—'; }
+
+function toast(msg, type='success'){
+  const el = document.getElementById('toast');
+  el.textContent = (type==='success'?'✅ ':'❌ ') + msg;
+  el.className = 'show '+type;
+  setTimeout(()=>{ el.className=''; }, 3000);
+}
+
+function makeGradient(ctx, color1, color2){
+  const g = ctx.createLinearGradient(0,0,0,300);
+  g.addColorStop(0, color1);
+  g.addColorStop(1, color2);
+  return g;
+}
+
+/* ──────────────────────────── Page switching ──────────────────────────── */
+function switchPage(page){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('page-'+page).classList.add('active');
+  document.getElementById('nav-'+page).classList.add('active');
+  const titles = {dashboard:'Dashboard', forecast:'Forecast', cities:'City Overview'};
+  const subs   = {
+    dashboard:'Real-time fuel price intelligence for India',
+    forecast:'AI-powered price predictions with confidence intervals',
+    cities:'Compare fuel prices across major Indian cities'
+  };
+  document.getElementById('page-title').textContent = titles[page];
+  document.getElementById('page-sub').textContent   = subs[page];
+  if(page==='cities') loadCityOverview();
+}
+
+/* ──────────────────────────── Dashboard ──────────────────────────── */
+async function loadDashboard(){
+  const data = await fetchJSON('/api/dashboard');
+  if(!data) return;
+
+  state.cities = data.cities;
+  state.fuels  = data.fuels;
+
+  // Populate city dropdowns
+  ['hist-city','fc-city'].forEach(id=>{
+    const sel = document.getElementById(id);
+    sel.innerHTML = data.cities.map(c=>`<option value="${c}">${c}</option>`).join('');
+  });
+
+  document.getElementById('last-updated-chip').textContent = '🕒 ' + data.last_updated;
+
+  // KPI Cards
+  const kpiGrid = document.getElementById('kpi-grid');
+  kpiGrid.innerHTML = `
+    <div class="kpi-card blue">
+      <div class="kpi-icon">💰</div>
+      <div class="kpi-label">Avg Fuel Price</div>
+      <div class="kpi-value">${fmt(data.avg_price)}</div>
+      <div class="kpi-sub">per litre — latest forecast</div>
+    </div>
+    <div class="kpi-card orange">
+      <div class="kpi-icon">📈</div>
+      <div class="kpi-label">Highest Price</div>
+      <div class="kpi-value">${fmt(data.high_price)}</div>
+      <div class="kpi-sub">peak across all cities</div>
+    </div>
+    <div class="kpi-card cyan">
+      <div class="kpi-icon">📉</div>
+      <div class="kpi-label">Lowest Price</div>
+      <div class="kpi-value">${fmt(data.low_price)}</div>
+      <div class="kpi-sub">trough across all cities</div>
+    </div>
+    <div class="kpi-card green">
+      <div class="kpi-icon">🎯</div>
+      <div class="kpi-label">Forecast Accuracy</div>
+      <div class="kpi-value">${data.accuracy != null ? data.accuracy+'%' : '—'}</div>
+      <div class="kpi-sub">vs actual historical prices</div>
+    </div>
+    <div class="kpi-card purple">
+      <div class="kpi-icon">📅</div>
+      <div class="kpi-label">Forecast Horizon</div>
+      <div class="kpi-value">${data.horizon_days}d</div>
+      <div class="kpi-sub">days beyond last actuals</div>
+    </div>
+    <div class="kpi-card red">
+      <div class="kpi-icon">🕒</div>
+      <div class="kpi-label">Last Updated</div>
+      <div class="kpi-value" style="font-size:18px;letter-spacing:0;">${data.last_updated}</div>
+      <div class="kpi-sub">forecast generation date</div>
+    </div>
+  `;
+
+  // City bar chart
+  const cities   = [...new Set(data.city_chart.map(d=>d.city))];
+  const petrolPx = cities.map(c=> (data.city_chart.find(d=>d.city===c&&d.fuel==='petrol')||{}).price||null);
+  const dieselPx = cities.map(c=> (data.city_chart.find(d=>d.city===c&&d.fuel==='diesel')||{}).price||null);
+
+  if(state.cityBarChart) state.cityBarChart.destroy();
+  const bCtx = document.getElementById('cityBarChart').getContext('2d');
+  state.cityBarChart = new Chart(bCtx, {
+    type:'bar',
+    data:{
+      labels: cities,
+      datasets:[
+        {label:'Petrol', data:petrolPx, backgroundColor:'rgba(246,173,85,0.75)', borderColor:'#f6ad55', borderWidth:1, borderRadius:6},
+        {label:'Diesel', data:dieselPx, backgroundColor:'rgba(79,209,197,0.65)', borderColor:'#4fd1c5', borderWidth:1, borderRadius:6},
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#a0aec0',font:{family:'Inter',size:12}}}},
+      scales:{
+        x:{ticks:{color:'#718096',font:{family:'Inter'}},grid:{color:'rgba(255,255,255,0.04)'}},
+        y:{ticks:{color:'#718096',font:{family:'Inter'},callback:v=>'₹'+v},grid:{color:'rgba(255,255,255,0.04)'},min:75}
+      }
+    }
+  });
+
+  loadHistoryChart();
+}
+
+async function loadHistoryChart(){
+  const city = document.getElementById('hist-city').value;
+  const fuel = document.getElementById('hist-fuel').value;
+  const data = await fetchJSON(`/api/history?city=${city}&fuel=${fuel}`);
+  if(!data||!data.dates) return;
+
+  document.getElementById('hist-chart-sub').textContent = `${city} · ${fuel.charAt(0).toUpperCase()+fuel.slice(1)} — last 12 months`;
+
+  if(state.histLineChart) state.histLineChart.destroy();
+  const ctx = document.getElementById('histLineChart').getContext('2d');
+  const grad = makeGradient(ctx, fuel==='petrol'?'rgba(246,173,85,0.35)':'rgba(79,209,197,0.35)', 'rgba(0,0,0,0)');
+  const lineCol = fuel==='petrol'?'#f6ad55':'#4fd1c5';
+
+  state.histLineChart = new Chart(ctx, {
+    type:'line',
+    data:{
+      labels: data.dates,
+      datasets:[{
+        label:'Price (₹/L)', data:data.prices,
+        borderColor:lineCol, borderWidth:2, pointRadius:0,
+        fill:true, backgroundColor:grad, tension:0.3
+      }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{
+        x:{ticks:{color:'#718096',font:{family:'Inter',size:11},maxTicksLimit:8,maxRotation:0},grid:{display:false}},
+        y:{ticks:{color:'#718096',font:{family:'Inter'},callback:v=>'₹'+v},grid:{color:'rgba(255,255,255,0.04)'}}
+      }
+    }
+  });
+}
+
+/* ──────────────────────────── Forecast ──────────────────────────── */
+function selectPeriod(el){
+  document.querySelectorAll('#page-forecast .period-pill').forEach(p=>p.classList.remove('active'));
+  el.classList.add('active');
+  state.selectedPeriod = parseInt(el.dataset.days);
+}
+
+async function runForecast(){
+  const city  = document.getElementById('fc-city').value;
+  const fuel  = document.getElementById('fc-fuel').value;
+  const days  = state.selectedPeriod;
+  const btn   = document.getElementById('predict-btn');
+
+  btn.classList.add('loading');
+  document.getElementById('predict-icon').textContent = '⏳';
+  document.getElementById('predict-text').textContent = 'Predicting…';
+
+  const data = await fetchJSON(`/api/forecast?city=${city}&fuel=${fuel}&days=${days}`);
+
+  btn.classList.remove('loading');
+  document.getElementById('predict-icon').textContent = '🔮';
+  document.getElementById('predict-text').textContent = 'Predict';
+
+  if(!data||data.error){ toast('Forecast failed: '+(data?.error||'unknown error'), 'error'); return; }
+
+  state.forecastData = {city, fuel, days};
+
+  document.getElementById('forecast-empty').style.display='none';
+  document.getElementById('forecast-results').style.display='block';
+
+  document.getElementById('res-avg').textContent   = '₹'+fmtShort(data.predicted_price);
+  document.getElementById('res-ci').textContent    = '₹'+fmtShort(data.ci_lower)+'–'+fmtShort(data.ci_upper);
+  document.getElementById('res-range').textContent = '₹'+fmtShort(data.peak_price)+'–'+fmtShort(data.low_price);
+
+  const fuelLabel = fuel.charAt(0).toUpperCase()+fuel.slice(1);
+  document.getElementById('fc-chart-title').textContent = `${city} · ${fuelLabel} — ${days}-Day Forecast`;
+  document.getElementById('fc-chart-sub').textContent   = `Prophet AI prediction with 80% confidence interval`;
+
+  // Table
+  const tbody = document.getElementById('forecast-tbody');
+  const rows  = data.table;
+  document.getElementById('table-count').textContent = `${rows.length} days`;
+  tbody.innerHTML = rows.map((r,i)=>{
+    const trend = i===0 ? '' : (r.predicted > rows[i-1].predicted ? '↑' : r.predicted < rows[i-1].predicted ? '↓' : '→');
+    const trendColor = trend==='↑'?'var(--accent-orange)':trend==='↓'?'var(--accent-cyan)':'var(--text-muted)';
+    return `<tr>
+      <td style="color:var(--text-muted);font-size:12px;">${i+1}</td>
+      <td style="font-family:'JetBrains Mono';font-size:12px;">${r.date}</td>
+      <td class="price-cell up">₹${fmtShort(r.predicted)}</td>
+      <td class="price-cell" style="color:var(--text-secondary);">₹${fmtShort(r.lower)}</td>
+      <td class="price-cell" style="color:var(--text-secondary);">₹${fmtShort(r.upper)}</td>
+      <td style="color:${trendColor};font-weight:700;font-size:16px;">${trend}</td>
+    </tr>`;
+  }).join('');
+
+  // Chart
+  if(state.forecastChart) state.forecastChart.destroy();
+  const fCtx = document.getElementById('forecastChart').getContext('2d');
+  const dates = rows.map(r=>r.date);
+  const preds = rows.map(r=>r.predicted);
+  const uppers= rows.map(r=>r.upper);
+  const lowers= rows.map(r=>r.lower);
+
+  const lineColor = fuel==='petrol'?'#f6ad55':'#4fd1c5';
+  const areaColor = fuel==='petrol'?'rgba(246,173,85,0.15)':'rgba(79,209,197,0.15)';
+
+  state.forecastChart = new Chart(fCtx, {
+    type:'line',
+    data:{
+      labels: dates,
+      datasets:[
+        {
+          label:'Upper Bound', data:uppers, borderColor:'transparent', pointRadius:0,
+          fill:'+1', backgroundColor:'rgba(255,255,255,0.03)', tension:0.3
+        },
+        {
+          label:'Predicted', data:preds, borderColor:lineColor, borderWidth:2.5, pointRadius:0,
+          fill:false, tension:0.3
+        },
+        {
+          label:'Lower Bound', data:lowers, borderColor:'transparent', pointRadius:0,
+          fill:'-1', backgroundColor:areaColor, tension:0.3
+        },
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false, interaction:{mode:'index',intersect:false},
+      plugins:{
+        legend:{labels:{color:'#a0aec0',filter:i=>i.text!=='Upper Bound'&&i.text!=='Lower Bound',font:{family:'Inter',size:12}}},
+        tooltip:{
+          backgroundColor:'#111827', borderColor:'rgba(255,255,255,0.1)', borderWidth:1,
+          titleColor:'#f7fafc', bodyColor:'#a0aec0',
+          callbacks:{ label: ctx=>' ₹'+ctx.parsed.y.toFixed(2) }
+        }
+      },
+      scales:{
+        x:{ticks:{color:'#718096',font:{family:'Inter',size:11},maxTicksLimit:10,maxRotation:0},grid:{display:false}},
+        y:{ticks:{color:'#718096',font:{family:'Inter'},callback:v=>'₹'+v},grid:{color:'rgba(255,255,255,0.04)'}}
+      }
+    }
+  });
+
+  toast(`Forecast generated for ${city} · ${fuelLabel} (${days} days)`);
+}
+
+function downloadCSV(){
+  if(!state.forecastData) return;
+  const {city, fuel, days} = state.forecastData;
+  window.location.href = `/api/forecast/download?city=${city}&fuel=${fuel}&days=${days}`;
+  toast('CSV download started!');
+}
+
+/* ──────────────────────────── City Overview ──────────────────────────── */
+function setOverviewFuel(fuel, el){
+  document.querySelectorAll('#page-cities .fuel-btn').forEach(b=>{
+    b.classList.remove('active'); b.style.color='var(--text-muted)';
+  });
+  el.classList.add('active'); el.style.color='';
+  state.overviewFuel = fuel;
+  loadCityOverview();
+}
+
+function setOverviewDays(days, el){
+  document.querySelectorAll('#page-cities .period-pill').forEach(p=>p.classList.remove('active'));
+  el.classList.add('active');
+  state.overviewDays = days;
+  loadCityOverview();
+}
+
+async function loadCityOverview(){
+  const {overviewFuel:fuel, overviewDays:days} = state;
+  document.getElementById('overview-meta').textContent = `${days}-day forecast · ${fuel}`;
+  document.getElementById('overview-chart-sub').textContent = `Avg. predicted ${fuel} price across all cities (${days} days)`;
+
+  const grid = document.getElementById('overview-grid');
+  grid.innerHTML = '<div class="loading-state" style="grid-column:1/-1"><div class="spinner"></div><span>Loading…</span></div>';
+
+  const data = await fetchJSON(`/api/city_overview?fuel=${fuel}&days=${days}`);
+  if(!data) return;
+
+  // Overview bar chart
+  if(state.overviewChart) state.overviewChart.destroy();
+  const oCtx = document.getElementById('overviewChart').getContext('2d');
+  const ovColors = data.map((_,i)=>['rgba(246,173,85,0.8)','rgba(79,209,197,0.8)','rgba(159,122,234,0.8)','rgba(99,179,237,0.8)','rgba(104,211,145,0.8)','rgba(252,129,129,0.8)'][i%6]);
+
+  state.overviewChart = new Chart(oCtx, {
+    type:'bar',
+    data:{
+      labels: data.map(d=>d.city),
+      datasets:[{
+        label:`Avg ${fuel.charAt(0).toUpperCase()+fuel.slice(1)} Price (₹/L)`,
+        data: data.map(d=>d.avg_price),
+        backgroundColor: ovColors, borderRadius:8, borderSkipped:false,
+      }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false, indexAxis:'y',
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>' ₹'+ctx.parsed.x.toFixed(2)}}},
+      scales:{
+        x:{ticks:{color:'#718096',font:{family:'Inter'},callback:v=>'₹'+v},grid:{color:'rgba(255,255,255,0.04)'},min:75},
+        y:{ticks:{color:'#e2e8f0',font:{family:'Inter',weight:'600'}},grid:{display:false}}
+      }
+    }
+  });
+
+  // Global min/max for bar scaling
+  const allAvg  = data.map(d=>d.avg_price);
+  const globalMin = Math.min(...allAvg);
+  const globalMax = Math.max(...allAvg);
+
+  grid.innerHTML = data.map(d=>{
+    const pct = globalMax===globalMin ? 60 : ((d.avg_price-globalMin)/(globalMax-globalMin)*60+10);
+    return `
+    <div class="city-card">
+      <div class="city-card-top">
+        <div>
+          <div class="city-name">🏙️ ${d.city}</div>
+          <div class="city-range">Range: ₹${fmtShort(d.min_price)} – ₹${fmtShort(d.max_price)}</div>
+        </div>
+        <div>
+          <div class="city-price">₹${fmtShort(d.avg_price)}</div>
+          <div style="text-align:right;"><span class="badge ${fuel}">${fuel}</span></div>
+        </div>
+      </div>
+      <div class="range-bar-wrap">
+        <div class="range-bar-track">
+          <div class="range-bar-fill" style="width:${pct}%"></div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* ──────────────────────────── Fetch helper ──────────────────────────── */
+async function fetchJSON(url){
+  try{
+    const r = await fetch(url);
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    return await r.json();
+  }catch(e){
+    toast('API error: '+e.message,'error');
+    return null;
+  }
+}
+
+/* ──────────────────────────── Init ──────────────────────────── */
+loadDashboard();
+</script>
+</body>
+</html>
